@@ -345,3 +345,215 @@ git push
 4. 推送前确认没有上传临时文件、编译产物、密钥或账号信息。
 5. 重要项目建议使用分支开发，再通过 Pull Request 合并。
 
+## 11. Release 上传教程
+
+Release 适合发布正式版本，例如安装包、压缩包、可执行文件、插件包、更新说明等。普通代码上传使用 `git push`，正式版本发布通常使用 GitHub Release。
+
+官方文档：
+
+- [GitHub Releases 文档](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
+- [GitHub CLI release create](https://cli.github.com/manual/gh_release_create)
+- [GitHub CLI release upload](https://cli.github.com/manual/gh_release_upload)
+
+### 11.1 Release 和 Tag 的关系
+
+GitHub Release 通常绑定一个 Git tag。tag 用来标记某个具体版本，例如：
+
+```text
+v1.0.0
+v1.1.0
+v2.0.0
+```
+
+常见版本号规则：
+
+```text
+主版本.次版本.修订版本
+```
+
+示例：
+
+- `v1.0.0`：第一个正式版本。
+- `v1.0.1`：修复小问题。
+- `v1.1.0`：增加新功能。
+- `v2.0.0`：有较大改动，可能不兼容旧版本。
+
+### 11.2 发布前准备
+
+发布 Release 前，建议先完成这些步骤：
+
+```bash
+git status
+git add .
+git commit -m "Prepare release v1.0.0"
+git push
+```
+
+如果需要上传安装包或压缩包，先生成发布文件。例如：
+
+```text
+dist/my-project-v1.0.0.zip
+dist/my-project-setup.exe
+dist/latest.json
+```
+
+不要把很大的安装包直接提交进 Git 仓库，通常把它们作为 Release Assets 上传。
+
+### 11.3 网页端创建 Release
+
+1. 打开 GitHub 仓库页面。
+2. 点击右侧或仓库页面中的 `Releases`。
+3. 点击 `Draft a new release` 或 `Create a new release`。
+4. 在 `Choose a tag` 中输入版本号，例如 `v1.0.0`。
+5. 如果这个 tag 还不存在，选择创建新 tag。
+6. 填写 Release 标题，例如：
+
+```text
+v1.0.0
+```
+
+7. 填写发布说明，例如：
+
+```markdown
+## 新增
+
+- 增加安装包发布。
+- 增加自动更新配置文件。
+
+## 修复
+
+- 修复启动时的路径问题。
+```
+
+8. 在附件区域上传文件，例如 `.zip`、`.exe`、`.msi`、`.dll`、`.bundle`。
+9. 如果是正式版，点击 `Publish release`。
+10. 如果还不想公开，点击 `Save draft` 保存草稿。
+
+### 11.4 使用 GitHub CLI 创建 Release
+
+GitHub CLI 适合自动化发布，也适合不想打开网页时使用。
+
+先安装 GitHub CLI：
+
+[https://cli.github.com/](https://cli.github.com/)
+
+登录：
+
+```bash
+gh auth login
+```
+
+创建并上传 Release：
+
+```bash
+gh release create v1.0.0 dist/my-project-v1.0.0.zip dist/my-project-setup.exe --title "v1.0.0" --notes "First release"
+```
+
+如果想写多行发布说明，可以创建一个文件，例如 `release-notes.md`：
+
+```markdown
+## 新增
+
+- 增加安装包。
+- 增加 Release 下载文件。
+
+## 修复
+
+- 修复已知问题。
+```
+
+然后运行：
+
+```bash
+gh release create v1.0.0 dist/my-project-v1.0.0.zip --title "v1.0.0" --notes-file release-notes.md
+```
+
+### 11.5 给已有 Release 追加上传文件
+
+如果 Release 已经创建，只是想追加上传文件：
+
+```bash
+gh release upload v1.0.0 dist/latest.json
+```
+
+上传多个文件：
+
+```bash
+gh release upload v1.0.0 dist/my-project-v1.0.0.zip dist/my-project-setup.exe dist/latest.json
+```
+
+如果远程 Release 中已经有同名文件，可以使用 `--clobber` 覆盖：
+
+```bash
+gh release upload v1.0.0 dist/latest.json --clobber
+```
+
+### 11.6 使用 Git 命令创建 tag 后发布
+
+也可以先在本地创建 tag，再推送到 GitHub：
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+然后在 GitHub 网页端基于这个 tag 创建 Release。
+
+如果要给 tag 添加说明：
+
+```bash
+git tag -a v1.0.0 -m "Release v1.0.0"
+git push origin v1.0.0
+```
+
+### 11.7 删除本地和远程 tag
+
+如果 tag 写错了，可以删除本地 tag：
+
+```bash
+git tag -d v1.0.0
+```
+
+删除远程 tag：
+
+```bash
+git push origin --delete v1.0.0
+```
+
+删除 tag 前要确认这个版本没有被用户使用，已经公开发布的版本尽量不要随意删除。
+
+### 11.8 Release 上传文件建议
+
+Release 附件适合上传：
+
+- 安装包：`.exe`、`.msi`、`.dmg`、`.pkg`。
+- 压缩包：`.zip`、`.tar.gz`、`.7z`。
+- 插件包：`.bundle`、`.vsix`、`.jar`。
+- 校验文件：`.sha256`、`.sig`。
+- 更新配置：`latest.json`、`update.json`。
+
+不建议上传：
+
+- 源码仓库里已经有的普通代码文件。
+- 临时日志文件。
+- 包含密码、Token、证书私钥的文件。
+- 未测试的构建产物。
+
+### 11.9 一个完整 Release 示例
+
+假设当前项目要发布 `v1.0.0`，构建产物在 `dist` 目录：
+
+```bash
+git status
+git add .
+git commit -m "Prepare release v1.0.0"
+git push
+
+git tag -a v1.0.0 -m "Release v1.0.0"
+git push origin v1.0.0
+
+gh release create v1.0.0 dist/my-project-v1.0.0.zip dist/my-project-setup.exe --title "v1.0.0" --notes-file release-notes.md
+```
+
+发布完成后，可以打开 GitHub 仓库的 Releases 页面，确认版本号、说明和附件是否正确。
+
