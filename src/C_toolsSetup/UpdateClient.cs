@@ -40,6 +40,7 @@ internal static class UpdateClient
         ValidateManifest(manifest);
 
         var bundleZipUri = ResolveManifestUri(manifestUri, manifest.BundleZipUrl, "bundleZipUrl");
+        bundleZipUri = PreferLocalSiblingAsset(manifestUri, bundleZipUri);
         var setupUri = string.IsNullOrWhiteSpace(manifest.SetupUrl)
             ? null
             : ResolveManifestUri(manifestUri, manifest.SetupUrl, "setupUrl");
@@ -214,6 +215,26 @@ internal static class UpdateClient
             throw new InvalidDataException($"更新清单中的 {propertyName} 不是有效 URL。");
 
         return relative;
+    }
+
+    private static Uri PreferLocalSiblingAsset(Uri manifestUri, Uri assetUri)
+    {
+        if (!manifestUri.IsFile || assetUri.IsFile)
+            return assetUri;
+
+        var assetFileName = GetResourceFileName(assetUri);
+        if (string.IsNullOrWhiteSpace(assetFileName))
+            return assetUri;
+
+        var manifestPath = GetLocalFilePath(manifestUri);
+        var manifestDirectory = Path.GetDirectoryName(manifestPath);
+        if (string.IsNullOrWhiteSpace(manifestDirectory))
+            return assetUri;
+
+        var localAssetPath = Path.Combine(manifestDirectory, assetFileName);
+        return File.Exists(localAssetPath)
+            ? new Uri(Path.GetFullPath(localAssetPath))
+            : assetUri;
     }
 
     private static async Task CopyLocalFileAsync(

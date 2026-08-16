@@ -66,12 +66,21 @@ function Invoke-CommandChecked {
     )
 
     $previousErrorActionPreference = $ErrorActionPreference
+    $hasNativeCommandPreference = Test-Path Variable:\PSNativeCommandUseErrorActionPreference
+    if ($hasNativeCommandPreference) {
+        $previousNativeCommandPreference = $PSNativeCommandUseErrorActionPreference
+        $PSNativeCommandUseErrorActionPreference = $false
+    }
+
     $script:ErrorActionPreference = "Continue"
     try {
-        & $FilePath @Arguments 2>&1 | Out-Host
+        & $FilePath @Arguments
     }
     finally {
         $script:ErrorActionPreference = $previousErrorActionPreference
+        if ($hasNativeCommandPreference) {
+            $PSNativeCommandUseErrorActionPreference = $previousNativeCommandPreference
+        }
     }
 
     if ($LASTEXITCODE -ne 0) {

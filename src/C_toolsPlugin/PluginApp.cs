@@ -46,7 +46,6 @@ public class PluginApp : CadPluginAppBase
             return;
 
         CadNativeLayerCommandRepair.TryLoadModules(reason);
-        CadNativeLayerCommandRepair.TryRequestRedefine(doc, reason);
         TryReloadLayerLispInDocument(doc, reason);
 
         if (Volatile.Read(ref s_startupAliasFilesPrepared) == 0)

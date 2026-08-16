@@ -25,6 +25,9 @@ internal static class LayerLispShortcuts
     internal static string LegacySupportLispPath =>
         Path.Combine(C_toolsPaths.SupportFolder, FileName);
 
+    private static string LegacyUserSiblingLispPath =>
+        Path.Combine(C_toolsPaths.UserSiblingFolder, FileName);
+
     private static string LegacyOldLispUserPath =>
         Path.Combine(C_toolsPaths.UserConfigFolder, LegacyOldLayerLispFileName);
 
@@ -170,7 +173,7 @@ internal static class LayerLispShortcuts
         try
         {
             var cur = GetFullPath();
-            foreach (var p in new[] { LegacySupportLispPath, LegacyOldLispUserPath, LegacyOldLispSupportPath })
+            foreach (var p in new[] { LegacySupportLispPath, LegacyUserSiblingLispPath, LegacyOldLispUserPath, LegacyOldLispSupportPath })
             {
                 if (string.Equals(p, cur, StringComparison.OrdinalIgnoreCase))
                     continue;

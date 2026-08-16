@@ -227,6 +227,78 @@ function Sync-OptionalQlPlugin {
     Write-Host ("Optional QlPlugin synced: {0}" -f $resolvedCandidateDllPath)
 }
 
+function Get-InstalledPluginFolderFromRegistry {
+    try {
+        $registryPath = 'HKCU:\Software\C_TOOL'
+        $pluginFolder = (Get-ItemProperty -Path $registryPath -ErrorAction Stop).PluginFolder
+        if ([string]::IsNullOrWhiteSpace($pluginFolder)) {
+            return $null
+        }
+
+        return [System.IO.Path]::GetFullPath($pluginFolder.Trim())
+    }
+    catch {
+        return $null
+    }
+}
+
+function Sync-BundleFilesToInstalledPlugin {
+    param(
+        [Parameter(Mandatory = $true)][string]$SourceBundleRoot
+    )
+
+    $pluginFolder = Get-InstalledPluginFolderFromRegistry
+    if ([string]::IsNullOrWhiteSpace($pluginFolder)) {
+        Write-Host "Installed plugin sync skipped: registry PluginFolder not found."
+        return
+    }
+
+    if (-not (Test-Path -LiteralPath $pluginFolder)) {
+        Write-Host ("Installed plugin sync skipped: PluginFolder missing: {0}" -f $pluginFolder)
+        return
+    }
+
+    $bundleName = Split-Path -Leaf $SourceBundleRoot
+    $targetBundleRoot = Join-Path $pluginFolder $bundleName
+    if (-not (Test-Path -LiteralPath $targetBundleRoot)) {
+        Write-Host ("Installed plugin sync skipped: target bundle missing: {0}" -f $targetBundleRoot)
+        return
+    }
+
+    $sourceFiles = Get-ChildItem -LiteralPath $SourceBundleRoot -Recurse -File
+    foreach ($sourceFile in $sourceFiles) {
+        $relativePath = Get-RelativePath -BasePath $SourceBundleRoot -TargetPath $sourceFile.FullName
+        if ([string]::IsNullOrWhiteSpace($relativePath)) {
+            continue
+        }
+
+        $targetPath = Join-Path $targetBundleRoot $relativePath
+        $targetDir = Split-Path -Parent $targetPath
+        if (-not [string]::IsNullOrWhiteSpace($targetDir)) {
+            New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
+        }
+
+        Copy-Item -LiteralPath $sourceFile.FullName -Destination $targetPath -Force
+    }
+
+    Write-Host ("Installed plugin synced: {0}" -f $targetBundleRoot)
+}
+
+function Get-RelativePath {
+    param(
+        [Parameter(Mandatory = $true)][string]$BasePath,
+        [Parameter(Mandatory = $true)][string]$TargetPath
+    )
+
+    $base = [System.IO.Path]::GetFullPath($BasePath).TrimEnd('\', '/')
+    $target = [System.IO.Path]::GetFullPath($TargetPath)
+    if (-not $target.StartsWith($base, [System.StringComparison]::OrdinalIgnoreCase)) {
+        return $null
+    }
+
+    return $target.Substring($base.Length).TrimStart('\', '/')
+}
+
 $repoRoot = $PSScriptRoot
 $script:ProductVersion = Normalize-ProductVersion -Value $Version
 $dotnetHome = Join-Path $repoRoot ".dotnet-home"
@@ -294,6 +366,7 @@ try {
         -Acad2024InstallPath $Acad2024InstallPath
 
     Assert-BundleOutput -BundleRoot $bundleRoot -RequiredFiles $requiredFiles
+    Sync-BundleFilesToInstalledPlugin -SourceBundleRoot $bundleRoot
 
     if ($CreateZip) {
         if (-not (Test-Path -LiteralPath $zipScriptPath)) {

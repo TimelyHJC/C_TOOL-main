@@ -8,7 +8,6 @@ namespace C_toolsPlugin;
 internal static class CadNativeLayerCommandRepair
 {
     private static int s_modulesLoaded;
-    private static int s_redefineRequested;
 
     private static readonly string[] ModuleFileNames =
     [
@@ -59,35 +58,6 @@ internal static class CadNativeLayerCommandRepair
                 C_toolsDiagnostics.LogNonFatal($"{reason}: load native layer module failed: {fileName}", ex);
             }
         }
-    }
-
-    internal static void TryRequestRedefine(Document? doc, string reason)
-    {
-        if (doc == null)
-            return;
-        if (Interlocked.Exchange(ref s_redefineRequested, 1) != 0)
-            return;
-
-        try
-        {
-            doc.SendStringToExecute(BuildRedefineCommandScript(), true, false, false);
-        }
-        catch (System.Exception ex)
-        {
-            C_toolsDiagnostics.LogNonFatal($"{reason}: request native layer command redefine failed", ex);
-        }
-    }
-
-    internal static string BuildRedefineCommandScript()
-    {
-        var lines = new List<string>(LayerCommandNames.Length * 2);
-        foreach (var commandName in LayerCommandNames)
-        {
-            lines.Add("_.REDEFINE");
-            lines.Add(commandName);
-        }
-
-        return string.Join("\n", lines) + "\n";
     }
 
     private static string? TryGetAcadRoot()

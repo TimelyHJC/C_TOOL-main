@@ -29,7 +29,28 @@ internal static class UpdateSettings
             // Registry access failures should not prevent normal installation.
         }
 
+        var localManifest = TryResolveLocalManifestPath();
+        if (!string.IsNullOrWhiteSpace(localManifest))
+            return localManifest;
+
         return string.IsNullOrWhiteSpace(DefaultManifestUrl) ? null : DefaultManifestUrl.Trim();
+    }
+
+    private static string? TryResolveLocalManifestPath()
+    {
+        var setupDirectory = BundleInstall.GetSetupExeDirectory();
+        if (string.IsNullOrWhiteSpace(setupDirectory))
+            return null;
+
+        try
+        {
+            var candidate = Path.Combine(setupDirectory, "latest.json");
+            return File.Exists(candidate) ? Path.GetFullPath(candidate) : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     internal static string GetCurrentProductVersion()

@@ -49,11 +49,39 @@ public partial class FloatingPanelWindow : Window, IModelessWindowPlacement, IMo
     private readonly Brush _statusNeutralBrush;
     private readonly Brush _statusSuccessBrush;
     private readonly Brush _statusErrorBrush;
+    private bool _darkTheme = true;
+
+    private static readonly IReadOnlyDictionary<string, string> DarkPalette = new Dictionary<string, string>
+    {
+        ["Cad.Panel"] = "#262C38", ["Cad.Border"] = "#21262D", ["Cad.Muted"] = "#8B949E",
+        ["Cad.TextPrimary"] = "#E6E8EA", ["Cad.Accent"] = "#58A6FF", ["Cad.RowAlt"] = "#262C38",
+        ["Cad.HeaderBg"] = "#262C38", ["Cad.InputBg"] = "#262C38", ["Cad.GridBg"] = "#16191F",
+        ["Cad.GridHeaderBg"] = "#1B1F28", ["Cad.GridRow"] = "#12141A", ["Cad.GridRowAlt"] = "#12141A",
+        ["Cad.GridLine"] = "#252B36", ["Cad.GridRowHover"] = "#222731", ["Cad.ScrollTrack"] = "#10151C",
+        ["Cad.ScrollThumb"] = "#3D4756", ["Cad.ScrollThumbHover"] = "#4E5A6A", ["Cad.ButtonPrimary"] = "#1E77B4",
+        ["Cad.ToolbarBg"] = "#323B4A", ["Cad.StatusLine"] = "#30363D", ["Cad.TabIdle"] = "#262C38",
+        ["Cad.TabHover"] = "#2C3340", ["Cad.TabSelected"] = "#262C38", ["Cad.StatusSuccess"] = "#9BCBFF",
+        ["Cad.StatusError"] = "#FF7B5C"
+    };
+
+    private static readonly IReadOnlyDictionary<string, string> LightPalette = new Dictionary<string, string>
+    {
+        ["Cad.Panel"] = "#FFFFFF", ["Cad.Border"] = "#D6D6D6", ["Cad.Muted"] = "#767676",
+        ["Cad.TextPrimary"] = "#1C1C1C", ["Cad.Accent"] = "#B45309", ["Cad.RowAlt"] = "#F1F1F1",
+        ["Cad.HeaderBg"] = "#F1F1F1", ["Cad.InputBg"] = "#FFFFFF", ["Cad.GridBg"] = "#F3F3F3",
+        ["Cad.GridHeaderBg"] = "#E8EAED", ["Cad.GridRow"] = "#FFFFFF", ["Cad.GridRowAlt"] = "#F7F7F7",
+        ["Cad.GridLine"] = "#D6D6D6", ["Cad.GridRowHover"] = "#EEF1F4", ["Cad.ScrollTrack"] = "#E7E7E7",
+        ["Cad.ScrollThumb"] = "#B8B8B8", ["Cad.ScrollThumbHover"] = "#999999", ["Cad.ButtonPrimary"] = "#B45309",
+        ["Cad.ToolbarBg"] = "#F1F1F1", ["Cad.StatusLine"] = "#D6D6D6", ["Cad.TabIdle"] = "#F1F1F1",
+        ["Cad.TabHover"] = "#EEF1F4", ["Cad.TabSelected"] = "#FFFFFF", ["Cad.StatusSuccess"] = "#3C8C1E",
+        ["Cad.StatusError"] = "#C62828"
+    };
 
     public FloatingPanelWindow()
     {
         InitializeComponent();
         WindowDpiHelper.InstallWindowSizeFromCurrentPixels(this);
+        ApplyTheme(_darkTheme);
 
         if (MainTabs != null && MainTabs.SelectedIndex < 0)
             MainTabs.SelectedIndex = 0;
@@ -77,6 +105,7 @@ public partial class FloatingPanelWindow : Window, IModelessWindowPlacement, IMo
         _viewPluginCommand = new ListCollectionView(_allRows) { Filter = FilterPluginCommand };
 
         GridLayer.ItemsSource = _viewLayer;
+        SetShellView("commands", updateStatus: false);
         UpdateCatalogFilterPlaceholder();
         UpdateSecondaryActionsVisibility();
         UpdateSaveTargetDisplay();
@@ -89,6 +118,31 @@ public partial class FloatingPanelWindow : Window, IModelessWindowPlacement, IMo
 
         Loaded += OnLoaded;
         SetStatus("正在载入命令表...");
+    }
+
+    private void ThemeToggle_Click(object sender, RoutedEventArgs e)
+    {
+        ApplyTheme(!_darkTheme);
+    }
+
+    private void ApplyTheme(bool dark)
+    {
+        _darkTheme = dark;
+        var palette = dark ? DarkPalette : LightPalette;
+        foreach (var entry in palette)
+        {
+            var color = (Color)ColorConverter.ConvertFromString(entry.Value);
+            // XAML 资源画笔通常会被冻结；替换资源对象而不是修改只读实例。
+            Resources[entry.Key] = new SolidColorBrush(color);
+        }
+
+        if (ThemeIcon != null)
+        {
+            ThemeIcon.Data = Geometry.Parse(dark
+                ? "M21,12.79 A9,9 0 1 1 11.21,3 A7,7 0 0 0 21,12.79 Z"
+                : "M12,8 A4,4 0 1 0 12,16 A4,4 0 1 0 12,8 Z M12,2 L12,4 M12,20 L12,22 M4.9,4.9 L6.3,6.3 M17.7,17.7 L19.1,19.1 M2,12 L4,12 M20,12 L22,12 M4.9,19.1 L6.3,17.7 M17.7,6.3 L19.1,4.9");
+            ThemeToggle.ToolTip = dark ? "切换到浅色主题" : "切换到深色主题";
+        }
     }
 
     /// <summary>首屏只挂「图层命令」网格；切换至其它 Tab 时再绑定，减少首帧 WPF 开销。</summary>
@@ -109,6 +163,57 @@ public partial class FloatingPanelWindow : Window, IModelessWindowPlacement, IMo
             EnsureNonLayerDataGridsBound();
         UpdateSecondaryActionsVisibility();
         UpdateSaveTargetDisplay();
+    }
+
+    private void ShellNav_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button)
+            return;
+
+        var view = (button.CommandParameter as string ?? "").Trim();
+        if (view.Length == 0)
+            return;
+
+        SetShellView(view, updateStatus: true);
+    }
+
+    private void SetShellView(string view, bool updateStatus)
+    {
+        var normalized = string.IsNullOrWhiteSpace(view) ? "commands" : view.Trim().ToLowerInvariant();
+
+        SetViewVisibility(ViewCommands, normalized == "commands");
+        SetViewVisibility(ViewUpdates, normalized == "updates");
+        SetViewVisibility(ViewConfig, normalized == "config");
+        SetViewVisibility(ViewData, normalized == "data");
+
+        SetRailState(RailCommands, normalized == "commands");
+        SetRailState(RailUpdates, normalized == "updates");
+        SetRailState(RailConfig, normalized == "config");
+        SetRailState(RailData, normalized == "data");
+
+        if (!updateStatus)
+            return;
+
+        var title = normalized switch
+        {
+            "updates" => "更新与版本",
+            "config" => "配置设置",
+            "data" => "数据结果",
+            _ => "命令导航"
+        };
+        SetStatus($"已切换到{title}。");
+    }
+
+    private static void SetViewVisibility(UIElement? view, bool active)
+    {
+        if (view != null)
+            view.Visibility = active ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+    }
+
+    private static void SetRailState(Button? button, bool active)
+    {
+        if (button != null)
+            button.Tag = active ? "Active" : null;
     }
 
     private void PickHatchStyle_Click(object sender, RoutedEventArgs e)
@@ -138,7 +243,7 @@ public partial class FloatingPanelWindow : Window, IModelessWindowPlacement, IMo
 
     internal void EnsureDefaultView()
     {
-        Title = "C_TOOL 快捷键配置";
+        Title = "C_TOOL 集成面板";
         UpdateSecondaryActionsVisibility();
         UpdateSaveTargetDisplay();
         // 避免与 Show 同帧抢焦点拖慢首帧；激活延后一帧即可
@@ -229,7 +334,7 @@ public partial class FloatingPanelWindow : Window, IModelessWindowPlacement, IMo
 
     internal void ShowAfterHatchStylePick()
     {
-        ModelessWindowDisplayHelper.RestoreAndShow(this);
+        Show();
         EnsureDefaultView();
     }
 
@@ -238,6 +343,8 @@ public partial class FloatingPanelWindow : Window, IModelessWindowPlacement, IMo
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        // 强制固定尺寸（覆盖 ModelessWindowPlacementStore 可能恢复的旧尺寸）
+
         try
         {
             var owner = AcAp.MainWindow?.Handle ?? IntPtr.Zero;
@@ -251,7 +358,7 @@ public partial class FloatingPanelWindow : Window, IModelessWindowPlacement, IMo
 
         WindowTitleBarHelper.TryApplyDarkTitleBar(this);
 
-        Title = "C_TOOL 快捷键配置";
+        Title = "C_TOOL 集成面板";
         // 先让窗口完成布局与首帧绘制，再开始读 PGP / 后台扫描，避免长时间白屏或卡顿感
         SetStatus("正在载入命令表...");
         Dispatcher.BeginInvoke(UpdateSecondaryActionsVisibility, DispatcherPriority.Loaded);
@@ -262,13 +369,13 @@ public partial class FloatingPanelWindow : Window, IModelessWindowPlacement, IMo
     {
         if (_filterText.Length == 0)
             return true;
-        return SearchTextCompat.ContainsFuzzy(r.Alias, _filterText)
-               || SearchTextCompat.ContainsFuzzy(r.CommandName, _filterText)
-               || SearchTextCompat.ContainsFuzzy(r.Description, _filterText)
-               || SearchTextCompat.ContainsFuzzy(r.LayerName, _filterText)
-               || SearchTextCompat.ContainsFuzzy(r.LayerColor, _filterText)
-               || SearchTextCompat.ContainsFuzzy(r.LayerLinetype, _filterText)
-               || SearchTextCompat.ContainsFuzzy(r.LayerLineWeight, _filterText);
+        return StringSearchCompat.ContainsOrdinalIgnoreCase(r.Alias, _filterText)
+               || StringSearchCompat.ContainsOrdinalIgnoreCase(r.CommandName, _filterText)
+               || StringSearchCompat.ContainsOrdinalIgnoreCase(r.Description, _filterText)
+               || StringSearchCompat.ContainsOrdinalIgnoreCase(r.LayerName, _filterText)
+               || StringSearchCompat.ContainsOrdinalIgnoreCase(r.LayerColor, _filterText)
+               || StringSearchCompat.ContainsOrdinalIgnoreCase(r.LayerLinetype, _filterText)
+               || StringSearchCompat.ContainsOrdinalIgnoreCase(r.LayerLineWeight, _filterText);
     }
 
     /// <summary>搜索排序：前缀匹配优先于仅包含子串；同档按命令名或图层名+别名排序。</summary>
@@ -295,18 +402,6 @@ public partial class FloatingPanelWindow : Window, IModelessWindowPlacement, IMo
                 return 14;
             if (StringSearchCompat.ContainsOrdinalIgnoreCase(r.LayerLineWeight, f))
                 return 15;
-            if (SearchTextCompat.ContainsFuzzy(r.Alias, f))
-                return 20;
-            if (SearchTextCompat.ContainsFuzzy(r.LayerName, f))
-                return 21;
-            if (SearchTextCompat.ContainsFuzzy(r.Description, f))
-                return 22;
-            if (SearchTextCompat.ContainsFuzzy(r.LayerColor, f))
-                return 23;
-            if (SearchTextCompat.ContainsFuzzy(r.LayerLinetype, f))
-                return 24;
-            if (SearchTextCompat.ContainsFuzzy(r.LayerLineWeight, f))
-                return 25;
             return 99;
         }
 
@@ -320,12 +415,6 @@ public partial class FloatingPanelWindow : Window, IModelessWindowPlacement, IMo
             return 11;
         if (StringSearchCompat.ContainsOrdinalIgnoreCase(r.Description, f))
             return 12;
-        if (SearchTextCompat.ContainsFuzzy(r.CommandName, f))
-            return 20;
-        if (SearchTextCompat.ContainsFuzzy(r.Alias, f))
-            return 21;
-        if (SearchTextCompat.ContainsFuzzy(r.Description, f))
-            return 22;
         return 99;
     }
 
@@ -1301,11 +1390,7 @@ public partial class FloatingPanelWindow : Window, IModelessWindowPlacement, IMo
             e.Handled = true;
     }
 
-    private void DeleteLayerRows_ContextClick(object sender, RoutedEventArgs e)
-    {
-        if (TryDeleteSelectedLayerShortcutRows())
-            e.Handled = true;
-    }
+    private void DeleteLayerRows_ContextClick(object sender, RoutedEventArgs e) => TryDeleteSelectedLayerShortcutRows();
 
     private static bool IsTextBoxAncestor(DependencyObject? d)
     {

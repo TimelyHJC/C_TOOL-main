@@ -261,6 +261,8 @@ public class CommandShortcutForm : Form
             var all = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var c in Commands.Select(x => x.Command)) all.Add(c);
             foreach (var c in CommonCommands) all.Add(c);
+            foreach (var c in GetCatalogCommandNames("C_toolsPlugin.AcadNativeCommandDescriptions", "CommandNames")) all.Add(c);
+            foreach (var c in GetCatalogCommandNames("C_toolsPlugin.ExternalPluginCommandDescriptions", "CommandNames")) all.Add(c);
             foreach (var c in GetCommandsFromPgp()) all.Add(c);
             foreach (var c in GetCommandsFromNetPlugins()) all.Add(c);
             var sorted = all.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
@@ -291,9 +293,22 @@ public class CommandShortcutForm : Form
             return known.Description;
         }
 
-        return CommonDescriptions.TryGetValue(cmd.ToUpperInvariant(), out var description)
-            ? description
-            : "";
+        if (CommonDescriptions.TryGetValue(cmd.ToUpperInvariant(), out var commonDescription))
+        {
+            return commonDescription;
+        }
+
+        if (TryGetCatalogDescription("C_toolsPlugin.AcadNativeCommandDescriptions", cmd, out var nativeDescription))
+        {
+            return nativeDescription;
+        }
+
+        if (TryGetCatalogDescription("C_toolsPlugin.ExternalPluginCommandDescriptions", cmd, out var externalDescription))
+        {
+            return externalDescription;
+        }
+
+        return "";
     }
 
     private static List<string> GetCommandsFromPgp()
@@ -321,22 +336,25 @@ public class CommandShortcutForm : Form
 
     private static List<string> GetCommandsFromNetPlugins()
     {
-        var result = new List<string>();
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            foreach (var asm in GetCandidateAssemblies())
             {
                 try
                 {
-                    foreach (var type in asm.GetExportedTypes())
+                    foreach (var type in asm.GetTypes())
                     {
-                        foreach (var method in type.GetMethods())
+                        foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance))
                         {
                             var attrs = method.GetCustomAttributes(typeof(CommandMethodAttribute), true);
                             foreach (CommandMethodAttribute attr in attrs)
                             {
-                                var name = attr.GlobalName;
-                                if (!string.IsNullOrEmpty(name)) result.Add(name);
+                                var name = (attr.GlobalName ?? "").Trim();
+                                if (!string.IsNullOrEmpty(name))
+                                {
+                                    result.Add(name);
+                                }
                             }
                         }
                     }
@@ -345,7 +363,173 @@ public class CommandShortcutForm : Form
             }
         }
         catch { }
-        return result.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return result.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static IEnumerable<string> GetCatalogCommandNames(string typeName, string propertyName)
+    {
+        foreach (var asm in GetCandidateAssemblies())
+        {
+            Type? type;
+            try
+            {
+                type = asm.GetType(typeName, throwOnError: false, ignoreCase: false);
+            }
+            catch
+            {
+                continue;
+            }
+
+            if (type == null)
+            {
+                continue;
+            }
+
+            IEnumerable<string>? names = null;
+            try
+            {
+                var prop = type.GetProperty(propertyName, BindingFlags.Public | BindingFlags.Static);
+                names = prop?.GetValue(null) as IEnumerable<string>;
+            }
+            catch
+            {
+            }
+
+            if (names == null)
+            {
+                continue;
+            }
+
+            foreach (var name in names)
+            {
+                var trimmed = (name ?? "").Trim();
+                if (trimmed.Length > 0)
+                {
+                    yield return trimmed;
+                }
+            }
+
+            yield break;
+        }
+    }
+
+    private static bool TryGetCatalogDescription(string typeName, string commandName, out string description)
+    {
+        description = "";
+        foreach (var asm in GetCandidateAssemblies())
+        {
+            Type? type;
+            try
+            {
+                type = asm.GetType(typeName, throwOnError: false, ignoreCase: false);
+            }
+            catch
+            {
+                continue;
+            }
+
+            if (type == null)
+            {
+                continue;
+            }
+
+            try
+            {
+                var method = type.GetMethod("TryGet", BindingFlags.Public | BindingFlags.Static);
+                if (method == null)
+                {
+                    continue;
+                }
+
+                object?[] args = [commandName, ""];
+                if (method.Invoke(null, args) is bool ok && ok)
+                {
+                    description = args[1] as string ?? "";
+                    return description.Length > 0;
+                }
+            }
+            catch
+            {
+            }
+
+            return false;
+        }
+
+        return false;
+    }
+
+    private static IEnumerable<Assembly> GetCandidateAssemblies()
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            var name = SafeGetAssemblySimpleName(asm);
+            if (name.Length == 0 || !seen.Add(name))
+            {
+                continue;
+            }
+
+            yield return asm;
+        }
+
+        var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+        if (string.IsNullOrWhiteSpace(baseDir) || !Directory.Exists(baseDir))
+        {
+            yield break;
+        }
+
+        foreach (var path in Directory.EnumerateFiles(baseDir, "*.dll", SearchOption.TopDirectoryOnly))
+        {
+            var fileName = Path.GetFileName(path);
+            if (!LooksLikeCommandPluginAssembly(fileName))
+            {
+                continue;
+            }
+
+            Assembly? asm = null;
+            try
+            {
+                asm = Assembly.LoadFrom(path);
+            }
+            catch
+            {
+                continue;
+            }
+
+            var name = SafeGetAssemblySimpleName(asm);
+            if (name.Length == 0 || !seen.Add(name))
+            {
+                continue;
+            }
+
+            yield return asm;
+        }
+    }
+
+    private static string SafeGetAssemblySimpleName(Assembly asm)
+    {
+        try
+        {
+            return asm.GetName().Name?.Trim() ?? "";
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    private static bool LooksLikeCommandPluginAssembly(string? fileName)
+    {
+        var normalized = fileName?.Trim();
+        if (normalized is null || normalized.Length == 0)
+        {
+            return false;
+        }
+
+        return normalized.EndsWith("_NetFx.dll", StringComparison.OrdinalIgnoreCase) ||
+               normalized.Equals("QlPlugin.dll", StringComparison.OrdinalIgnoreCase) ||
+               normalized.Equals("C_TOOL_NetFx.dll", StringComparison.OrdinalIgnoreCase);
     }
 
     private static readonly string[] CommonCommands =

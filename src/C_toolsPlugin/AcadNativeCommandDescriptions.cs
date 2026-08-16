@@ -5,7 +5,7 @@ namespace C_toolsPlugin;
 /// <summary>
 /// Short descriptions for common AutoCAD native commands.
 /// </summary>
-internal static class AcadNativeCommandDescriptions
+public static class AcadNativeCommandDescriptions
 {
     private static readonly Dictionary<string, string> Map = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -282,16 +282,16 @@ internal static class AcadNativeCommandDescriptions
         ["XLIST"] = "外部参照/块列表",
     };
 
-    internal static IEnumerable<string> CommandNames => Map.Keys;
+    public static IEnumerable<string> CommandNames => Map.Keys;
 
-    internal static bool Contains(string commandName)
+    public static bool Contains(string commandName)
     {
         if (string.IsNullOrWhiteSpace(commandName))
             return false;
         return Map.ContainsKey(commandName.Trim());
     }
 
-    internal static bool TryGet(string commandName, out string description)
+    public static bool TryGet(string commandName, out string description)
     {
         description = "";
         if (string.IsNullOrWhiteSpace(commandName))

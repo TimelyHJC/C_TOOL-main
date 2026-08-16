@@ -214,7 +214,7 @@ internal static class CommandsBridgeProtocol
 
 public class Commands
 {
-    private static readonly ModelessWindowHost<FloatingPanelWindow> s_panelHost = new();
+    private static readonly ModelessWindowHost<IntegratedPanelWindow> s_panelHost = new();
 
     [CommandMethod(PluginCommandIds.CommandGroup, PluginCommandIds.Layer, CommandFlags.Modal | CommandFlags.UsePickSet)]
     public void LayerFromLispBridge()
@@ -436,8 +436,8 @@ public class Commands
     private static void ToggleFloatingPanel()
     {
         CadCommandContext.ExecuteInActiveDocument(
-            "打开浮动面板",
-            (_, _) => s_panelHost.Toggle(() => new FloatingPanelWindow()));
+            "打开集成面板",
+            (_, _) => s_panelHost.Toggle(() => new IntegratedPanelWindow()));
     }
 
     private static void StartQuickXline(string commandId, string optionKeyword)
