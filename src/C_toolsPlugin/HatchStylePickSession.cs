@@ -1,72 +1,84 @@
+using System;
 using System.Windows.Threading;
 
 namespace C_toolsPlugin;
 
-/// <summary>从浮层点「拾取填充样式」到 <see cref="HatchStylePickCommand"/> 完成之间的上下文（拾取前会 <see cref="FloatingPanelWindow.HideForHatchStylePick"/>）。</summary>
+/// <summary>从面板发起「拾取填充样式」到 <see cref="HatchStylePickCommand"/> 完成之间的上下文。</summary>
 internal static class HatchStylePickSession
 {
     private static readonly object Sync = new();
 
-    private static CommandCatalogRow? _row;
     private static Dispatcher? _dispatcher;
-    private static FloatingPanelWindow? _owner;
+    private static Action<HatchStyleSnapshot>? _applySnapshot;
+    private static Action? _restorePanel;
 
-    internal static void Begin(CommandCatalogRow row, Dispatcher uiDispatcher, FloatingPanelWindow owner)
+    internal static void Begin(Dispatcher uiDispatcher, Action<HatchStyleSnapshot> applySnapshot, Action restorePanel)
     {
         lock (Sync)
         {
-            _row = row;
             _dispatcher = uiDispatcher;
-            _owner = owner;
+            _applySnapshot = applySnapshot;
+            _restorePanel = restorePanel;
         }
+    }
+
+    internal static void Begin(CommandCatalogRow row, Dispatcher uiDispatcher, FloatingPanelWindow owner)
+    {
+        Begin(
+            uiDispatcher,
+            snap =>
+            {
+                row.LayerRunDimensionWhenNoSelection = false;
+                row.LayerHatchStyleJson = snap.ToJson();
+                row.IsUserModified = true;
+            },
+            owner.ShowAfterHatchStylePick);
     }
 
     internal static bool HasPendingContext()
     {
         lock (Sync)
-            return _row != null;
+            return _applySnapshot != null;
     }
 
     internal static void Complete(HatchStyleSnapshot snap)
     {
-        var json = snap.ToJson();
-        CommandCatalogRow? r;
-        Dispatcher? d;
-        FloatingPanelWindow? owner;
+        Action<HatchStyleSnapshot>? apply;
+        Action? restore;
+        Dispatcher? dispatcher;
         lock (Sync)
         {
-            r = _row;
-            d = _dispatcher;
-            owner = _owner;
+            apply = _applySnapshot;
+            restore = _restorePanel;
+            dispatcher = _dispatcher;
             ClearCore();
         }
 
-        if (r == null || d == null)
+        if (apply == null || dispatcher == null)
             return;
-        _ = d.BeginInvoke(() =>
+
+        _ = dispatcher.BeginInvoke(() =>
         {
-            r.LayerRunDimensionWhenNoSelection = false;
-            r.LayerHatchStyleJson = json;
-            r.IsUserModified = true;
-            owner?.ShowAfterHatchStylePick();
+            apply(snap);
+            restore?.Invoke();
         });
     }
 
     /// <summary>取消拾取或失败时重新显示配置窗口。</summary>
     internal static void RestorePanelIfHidden()
     {
-        FloatingPanelWindow? owner;
-        Dispatcher? d;
+        Action? restore;
+        Dispatcher? dispatcher;
         lock (Sync)
         {
-            owner = _owner;
-            d = _dispatcher;
+            restore = _restorePanel;
+            dispatcher = _dispatcher;
             ClearCore();
         }
 
-        if (owner == null || d == null)
+        if (restore == null || dispatcher == null)
             return;
-        _ = d.BeginInvoke(() => owner.ShowAfterHatchStylePick());
+        _ = dispatcher.BeginInvoke(restore);
     }
 
     internal static void Clear()
@@ -77,8 +89,8 @@ internal static class HatchStylePickSession
 
     private static void ClearCore()
     {
-        _row = null;
         _dispatcher = null;
-        _owner = null;
+        _applySnapshot = null;
+        _restorePanel = null;
     }
 }

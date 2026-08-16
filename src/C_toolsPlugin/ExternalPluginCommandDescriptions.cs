@@ -4,7 +4,7 @@ namespace C_toolsPlugin;
 /// 外部插件命令的简短默认说明。
 /// 来源参考用户提供的《拓灵-古茗插件使用教程》，仅保留便于在命令目录中快速识别的一句话说明。
 /// </summary>
-internal static class ExternalPluginCommandDescriptions
+public static class ExternalPluginCommandDescriptions
 {
     private static readonly Dictionary<string, string> s_map = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -87,7 +87,9 @@ internal static class ExternalPluginCommandDescriptions
         ["DDV"] = "源泉尺寸调整功能；教程中用于后续微调尺寸标注位置"
     };
 
-    internal static bool TryGet(string? commandName, out string description)
+    public static IEnumerable<string> CommandNames => s_map.Keys;
+
+    public static bool TryGet(string? commandName, out string description)
     {
         description = "";
         var normalized = (commandName ?? "").Trim();

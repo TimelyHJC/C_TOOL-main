@@ -6,18 +6,14 @@ namespace C_toolsPlugin.Tests;
 public class CadNativeLayerCommandRepairTests
 {
     [TestMethod]
-    public void BuildRedefineCommandScript_IncludesLayfrz()
+    public void LayerCommandNames_IncludesLayfrzForLegacyLispCleanup()
     {
-        var script = CadNativeLayerCommandRepair.BuildRedefineCommandScript();
-
-        StringAssert.Contains(script, "_.REDEFINE\nLAYFRZ\n");
+        CollectionAssert.Contains(CadNativeLayerCommandRepair.LayerCommandNames, "LAYFRZ");
     }
 
     [TestMethod]
-    public void BuildRedefineCommandScript_IncludesLayvpi()
+    public void LayerCommandNames_IncludesLayvpiForLegacyLispCleanup()
     {
-        var script = CadNativeLayerCommandRepair.BuildRedefineCommandScript();
-
-        StringAssert.Contains(script, "_.REDEFINE\nLAYVPI\n");
+        CollectionAssert.Contains(CadNativeLayerCommandRepair.LayerCommandNames, "LAYVPI");
     }
 }
